@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html ng-app="studentApp">
+<head>
+  <meta charset="utf-8">
+  <title>Student Marks Dashboard</title>
+  <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.3/angular.min.js"></script>
+  <script src="app.js"></script>
+</head>
+<body ng-controller="MainCtrl" style="background-color: lightblue;">
+  <h2>Student Marks Dashboard</h2>
+  <form ng-submit="submitStudent()">
+    Name: <input ng-model="student.name" required>
+    Roll: <input ng-model="student.roll" required>
+    Marks: <input type="number" ng-model="student.marks" required>
+    <button type="submit">{{ student._id ? 'Update' : 'Add' }}</button>
+    <button type="button" ng-click="clearForm()" ng-if="student._id">Cancel</button>
+  </form>
+  <p>Filter: <input ng-model="searchText" placeholder="Search by name or roll"></p>
+  <table border="1" width="100%">
+    <tr>
+      <th>Name</th>
+      <th>Roll</th>
+      <th>Marks</th>
+      <th>Grade</th>
+      <th>Action</th>
+    </tr>
+    <tr ng-repeat="s in students | filter:searchText">
+      <td>{{s.name}}</td>
+      <td>{{s.roll}}</td>
+      <td>{{s.marks}}</td>
+      <td>{{getGrade(s.marks)}}</td>
+      <td>
+        <button ng-click="editStudent(s)">Update</button>
+        <button ng-click="deleteStudent(s._id)">Delete</button>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+
+var app = angular.module('studentApp', []);
+app.service('StudentService', function($http) {
+  const base = 'http://localhost:3000/students';
+  this.getAll = () => $http.get(base);
+  this.add = (s) => $http.post(base, s);
+  this.update = (id, s) => $http.put(base + '/' + id, s);
+  this.delete = (id) => $http.delete(base + '/' + id);
+});
+app.controller('MainCtrl', function($scope, StudentService) {
+  $scope.students = [];
+  $scope.student = {}; 
+  function load() {
+    StudentService.getAll().then(res => $scope.students = res.data);
+  }
+  $scope.submitStudent = function() {
+    if ($scope.student._id) {
+      StudentService.update($scope.student._id, $scope.student)
+        .then(() => {
+          $scope.student = {};
+          load();
+        });
+    } else {
+      StudentService.add($scope.student).then(() => {
+        $scope.student = {};
+        load();
+      });
+    }
+  };
+  $scope.editStudent = function(s) {
+    $scope.student = angular.copy(s); 
+  };
+  $scope.deleteStudent = function(id) {
+    if(confirm("Are you sure you want to delete this student?")) {
+      StudentService.delete(id).then(load);
+    }
+  };
+  $scope.getGrade = function(marks) {
+    if (marks >= 80) return 'A';
+    if (marks >= 60) return 'B';
+    if (marks >= 35) return 'C';
+    return 'Fail';
+  };
+  $scope.clearForm = function() {
+    $scope.student = {};
+  };
+  load();
+});
+
+const express = require('express');
+const mongoose = require('mongoose');
+const bodyParser = require('body-parser');
+const cors = require('cors');
+const app = express();
+app.use(cors());
+app.use(bodyParser.json());
+const uri = 'mongodb+srv://deepti_db_user:cloud_08042006@cluster0.dz0asp0.mongodb.net/my_db';
+mongoose.connect(uri)
+  .then(() => console.log('Connected to MongoDB Atlas'))
+  .catch(err => console.error(' MongoDB Atlas connection error:', err));
+const Student = mongoose.model('Student', {
+  name: String,
+  roll: String,
+  marks: Number
+});
+app.get('/students', async (req, res) => res.json(await Student.find()));
+app.post('/students', async (req, res) => res.json(await Student.create(req.body)));
+app.put('/students/:id', async (req, res) => {
+  const updated = await Student.findByIdAndUpdate(req.params.id, req.body, { new: true });
+  res.json(updated);
+});
+app.delete('/students/:id', async (req, res) => {
+  await Student.findByIdAndDelete(req.params.id);
+  res.json({ message: 'Deleted' });
+});
+app.listen(3000, () => console.log('Server running on http://localhost:3000'));
